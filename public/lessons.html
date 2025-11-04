@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Урок — Информатика ЕГЭ</title>
+<link rel="stylesheet" href="lessonstyles.css">
+</head>
+<body>
+<div id="lessonContainer">
+  <h2>Загрузка урока...</h2>
+  <div id="videoContainer"></div>
+</div>
+
+<script>
+const api = "/api";
+const params = new URLSearchParams(window.location.search);
+const folderId = params.get("folderId"); // ИЗМЕНИЛ: folderId вместо folder
+const lessonId = params.get("lessonId");
+const isGuest = params.get("guest") === 'true';
+
+const authToken = localStorage.getItem("authToken") || sessionStorage.getItem("authToken");
+const role = localStorage.getItem("role") || sessionStorage.getItem("role");
+const isAdmin = role === "admin";
+
+let currentLesson = null;
+let currentFolder = null;
+
+window.addEventListener("DOMContentLoaded", async () => {
+  if (!folderId || !lessonId) {
+    document.getElementById("lessonContainer").innerHTML = "Некорректная ссылка";
+    return;
+  }
+
+  try {
+    // Упрощенная логика - используем новый endpoint с ID
+    let endpoint;
+    let headers = {};
+    
+    if (isGuest || !authToken) {
+      endpoint = `${api}/public-lesson-by-id?folderId=${folderId}&lessonId=${lessonId}`;
+    } else {
+      endpoint = `${api}/folder/${folderId}/lesson/${lessonId}`;
+      headers = { "Authorization": `Bearer ${authToken}` };
+    }
+
+    console.log('Загрузка урока:', endpoint);
+    
+    const res = await fetch(endpoint, { headers });
+    
+    if (!res.ok) {
+      throw new Error(`Ошибка загрузки урока: ${res.status}`);
+    }
+    
+    const data = await res.json();
+    
+    if (data.success && data.lesson) {
+      currentLesson = data.lesson;
+      currentFolder = data.folder || { name: "Папка" };
+      renderLesson(currentLesson);
+    } else {
+      throw new Error(data.error || "Урок не найден");
+    }
+    
+  } catch (err) {
+    console.error(err);
+    document.getElementById("lessonContainer").innerHTML = "Ошибка при загрузке урока: " + err.message;
+  }
+});
+
+function renderLesson(lesson) {
+  const container = document.getElementById("lessonContainer");
+  
+  // Скрываем элементы управления для гостей
+  const adminControls = isAdmin && !isGuest ? `
+    <h3>Добавить таймкод</h3>
+    <input id="time" placeholder="мм:сс">
+    <input id="label" placeholder="Описание">
+    <button id="addTimecodeBtn">Добавить</button>
+  ` : '';
+  
+  container.innerHTML = `
+    <h2>${lesson.title}</h2>
+    <video id="video" controls width="100%">
+      <source src="${lesson.videoUrl}" type="video/mp4">
+      Ваш браузер не поддерживает видео тег.
+    </video>
+    <div id="timecodes"></div>
+    ${adminControls}
+  `;
+  
+  renderTimecodes(lesson);
+
+  if (isAdmin && !isGuest) {
+    document.getElementById("addTimecodeBtn").onclick = () => addTimecode(lesson.id);
+  }
+}
+
+function goBack() {
+  window.history.back();
+}
+
+async function addTimecode(lessonId) {
+  // Проверяем авторизацию для не-гостей
+  if (isGuest) {
+    alert("Гостевой доступ запрещает добавление таймкодов");
+    return;
+  }
+
+  const time = document.getElementById("time").value.trim();
+  const label = document.getElementById("label").value.trim();
+  if (!time || !label) return alert("Заполните время и описание");
+
+  try {
+    const res = await fetch(`${api}/lessons/${lessonId}/timecodes`, {
+      method: "POST",
+      headers: { 
+        "Content-Type": "application/json", 
+        "Authorization": `Bearer ${authToken}` 
+      },
+      body: JSON.stringify({ time, label })
+    });
+    
+    const responseText = await res.text();
+    console.log('Response from add timecode:', responseText);
+    
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch (e) {
+      console.error('Failed to parse JSON:', e);
+      alert("Ошибка при добавлении таймкода: неверный формат ответа");
+      return;
+    }
+    
+    if (res.ok && data.success) {
+      // Обновляем текущий урок
+      currentLesson.timecodes = data.lesson?.timecodes || data.timecode ? [...(currentLesson.timecodes || []), data.timecode] : currentLesson.timecodes;
+      renderTimecodes(currentLesson);
+      document.getElementById("time").value = "";
+      document.getElementById("label").value = "";
+      console.log('Timecode added successfully:', currentLesson.timecodes);
+    } else {
+      alert(data.error || "Ошибка при добавлении таймкода");
+    }
+  } catch (error) {
+    console.error('Ошибка:', error);
+    alert('Ошибка при добавлении таймкода');
+  }
+}
+
+function renderTimecodes(lesson) {
+  const container = document.getElementById("timecodes");
+  
+  lesson.timecodes.forEach(tc => {
+    const btn = document.createElement("div");
+    btn.className = "timecode-btn";
+    
+    // Для гостей скрываем кнопку удаления
+    const deleteBtn = (isAdmin && !isGuest) ? `<span onclick="deleteTimecode(${lesson.id}, ${tc.id})">✕</span>` : '';
+    
+    btn.innerHTML = `${tc.label} ${deleteBtn}`;
+    btn.onclick = (e) => { 
+      if (e.target.tagName === 'SPAN') return;
+      const video = document.getElementById("video");
+      if (video) video.currentTime = parseTime(tc.time); 
+    };
+    container.appendChild(btn);
+  });
+}
+
+function parseTime(str) {
+  const parts = str.split(":").map(Number);
+  return parts[0] * 60 + parts[1];
+}
+
+async function deleteTimecode(lessonId, tcId) {
+  // Проверяем авторизацию для не-гостей
+  if (isGuest) {
+    alert("Гостевой доступ запрещает удаление таймкодов");
+    return;
+  }
+
+  if (!confirm("Удалить таймкод?")) return;
+  
+  try {
+    const res = await fetch(`${api}/lessons/${lessonId}/timecodes/${tcId}`, {
+      method: "DELETE",
+      headers: { "Authorization": `Bearer ${authToken}` }
+    });
+    
+    const responseText = await res.text();
+    console.log('Response from delete timecode:', responseText);
+    
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch (e) {
+      console.error('Failed to parse JSON:', e);
+      alert("Ошибка при удалении таймкода: неверный формат ответа");
+      return;
+    }
+    
+    if (res.ok && data.success) {
+      // Обновляем текущий урок - фильтруем массив таймкодов
+      currentLesson.timecodes = (currentLesson.timecodes || []).filter(tc => tc.id != tcId);
+      renderTimecodes(currentLesson);
+      console.log('Timecode deleted successfully:', currentLesson.timecodes);
+    } else {
+      alert(data.error || "Ошибка при удалении таймкода");
+    }
+  } catch (error) {
+    console.error('Ошибка:', error);
+    alert('Ошибка при удалении таймкода');
+  }
+}
+</script>
+</body>
+</html>

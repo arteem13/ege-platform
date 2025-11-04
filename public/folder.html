@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Папка</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="breadcrumbs">
+  <span class="breadcrumb" onclick="goToRoot()">Папки</span>
+</div>
+
+<h1 id="folderTitle"></h1>
+<h1 id="folderTitle"></h1>
+
+<div id="folderControls">
+  <div class="add-controls">
+    <button class="add-btn" onclick="toggleAddMenu()">+ Добавить </button>
+    <div class="add-menu" id="addMenu">
+      <div onclick="addLesson()">🎓 Видео</div>
+      <div onclick="createSubfolder()">📁 Вложенную папку</div>
+    </div>
+  </div>
+</div>
+
+<div id="folderContainer"></div>
+
+<script>
+const api = "/api";
+const urlParams = new URLSearchParams(window.location.search);
+const isGuest = urlParams.get("guest") === 'true';
+const folderId = urlParams.get("folderId");
+let authToken = localStorage.getItem("authToken") || sessionStorage.getItem("authToken");
+
+// Если гость, скрываем элементы управления
+if (isGuest) {
+  document.getElementById("folderControls").style.display = 'none';
+}
+
+
+// Переменная для хранения пути
+let currentPath = [];
+
+// Функция для перехода в корень
+function goToRoot() {
+  if (isGuest) {
+    window.location.href = `folder.html?guest=true`;
+  } else {
+    window.location.href = `folder.html`;
+  }
+}
+
+// Функция для перехода к папке из хлебных крошек
+function goToFolder(id) {
+  if (isGuest) {
+    window.location.href = `folder.html?folderId=${id}&guest=true`;
+  } else {
+    window.location.href = `folder.html?folderId=${id}`;
+  }
+}
+
+// Функция для обновления хлебных крошек
+function updateBreadcrumbs(folderName, folderId) {
+  const breadcrumbsContainer = document.getElementById('breadcrumbs');
+  
+  // Очищаем контейнер
+  breadcrumbsContainer.innerHTML = '';
+  
+  // Добавляем корень
+  const rootSpan = document.createElement('span');
+  rootSpan.className = 'breadcrumb';
+  rootSpan.textContent = 'Папки';
+  rootSpan.onclick = goToRoot;
+  breadcrumbsContainer.appendChild(rootSpan);
+  
+  // Добавляем родительские папки из пути
+  currentPath.forEach((folder, index) => {
+    // Стрелка
+    const arrow = document.createElement('span');
+    arrow.className = 'breadcrumb-arrow';
+    arrow.textContent = ' → ';
+    breadcrumbsContainer.appendChild(arrow);
+    
+    // Папка
+    const folderSpan = document.createElement('span');
+    folderSpan.className = 'breadcrumb';
+    folderSpan.textContent = folder.name;
+    folderSpan.onclick = () => goToFolder(folder.id);
+    breadcrumbsContainer.appendChild(folderSpan);
+  });
+  
+  // Добавляем текущую папку (если она не корень)
+  if (folderId && folderName !== "Папки") {
+    const arrow = document.createElement('span');
+    arrow.className = 'breadcrumb-arrow';
+    arrow.textContent = ' → ';
+    breadcrumbsContainer.appendChild(arrow);
+    
+    const currentSpan = document.createElement('span');
+    currentSpan.className = 'breadcrumb current';
+    currentSpan.textContent = folderName;
+    breadcrumbsContainer.appendChild(currentSpan);
+  }
+}
+
+// Функция для показа/скрытия меню добавления
+function toggleAddMenu() {
+  if (isGuest) return;
+  
+  const menu = document.getElementById("addMenu");
+  const isVisible = menu.style.display === "block";
+  
+  // Скрываем все меню
+  document.querySelectorAll(".add-menu").forEach(m => m.style.display = "none");
+  
+  // Показываем/скрываем текущее меню
+  menu.style.display = isVisible ? "none" : "block";
+}
+
+// Закрываем меню при клике вне его
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".add-controls")) {
+    document.querySelectorAll(".add-menu").forEach(m => m.style.display = "none");
+  }
+});
+
+async function fetchFolder() {
+  const container = document.getElementById("folderContainer");
+  container.innerHTML = "";
+
+  let data, folder, items;
+
+  if(folderId) {
+    // Для гостей используем публичный endpoint, для авторизованных - защищенный
+    let endpoint;
+    let headers = {};
+    
+    if (isGuest) {
+      endpoint = `${api}/public-folder/${folderId}`;
+    } else {
+      endpoint = `${api}/folder/${folderId}`;
+      headers = { "Authorization": `Bearer ${authToken}` };
+    }
+
+    const res = await fetch(endpoint, { headers });
+    if(!res.ok) return console.error("Ошибка загрузки папки");
+    data = await res.json();
+    folder = data.folder;
+    items = [
+      ...(folder.children || []).map(f => ({ ...f, type: "folder" })),
+      ...(folder.lessons || []).map(l => ({ ...l, type: "lesson", parentName: folder.name }))
+    ];
+    
+    // Получаем полный путь папки
+    let pathEndpoint;
+    if (isGuest) {
+      pathEndpoint = `${api}/public-folder-path/${folderId}`;
+    } else {
+      pathEndpoint = `${api}/folder-path/${folderId}`;
+    }
+    
+    try {
+      const pathRes = await fetch(pathEndpoint, { headers });
+      if (pathRes.ok) {
+        const pathData = await pathRes.json();
+        currentPath = pathData.path || [];
+        // Убираем последний элемент (текущую папку) так как она уже в folder.name
+        if (currentPath.length > 0) {
+          currentPath = currentPath.slice(0, -1);
+        }
+      }
+    } catch (error) {
+      console.error('Ошибка загрузки пути:', error);
+      currentPath = [];
+    }
+    
+    // Обновляем хлебные крошки
+    updateBreadcrumbs(folder.name, folderId);
+  } else {
+    // Корень — для гостей показываем только публичные папки
+    let endpoint;
+    let headers = {};
+    
+    if (isGuest) {
+      endpoint = `${api}/public-folders`;
+    } else {
+      endpoint = `${api}/folders`;
+      headers = { "Authorization": `Bearer ${authToken}` };
+    }
+
+    const res = await fetch(endpoint, { headers });
+    if(!res.ok) return console.error("Ошибка загрузки корневых папок");
+    data = await res.json();
+    folder = { name: "Папки" };
+    items = data.folders.map(f => ({ ...f, type: "folder" }));
+    
+    // Сбрасываем хлебные крошки для корня
+    currentPath = [];
+    updateBreadcrumbs();
+  }
+
+  document.getElementById("folderTitle").textContent = folder.name;
+  renderItems(items, container);
+}
+
+function renderItems(items, container) {
+  console.log('📂 Rendering items:', items);
+  
+  // Очищаем старые меню из body
+  document.querySelectorAll('.global-folder-menu').forEach(menu => menu.remove());
+  
+  // Переменная для отслеживания текущего открытого меню
+  let currentMenuId = null;
+  
+  items.forEach(item => {
+    const div = document.createElement("div");
+    div.className = "folder-card";
+    div.setAttribute('data-item-id', item.id);
+    
+    // Для гостей скрываем меню
+    const menuHtml = isGuest ? '' : `
+      <button class="folder-menu-btn" data-item-id="${item.id}">⋮</button>
+    `;
+    
+    div.innerHTML = `
+      <div class="folder-name">
+        ${item.type === "folder" ? "📁" : "🎓"} ${item.name || item.title}
+      </div>
+      <div class="folder-date">${new Date(item.createdAt || Date.now()).toLocaleDateString()}</div>
+      ${menuHtml}
+    `;
+
+    // Только для авторизованных пользователей добавляем обработчики меню
+    if (!isGuest) {
+      const menuBtn = div.querySelector(".folder-menu-btn");
+
+      if (menuBtn) {
+        menuBtn.onclick = (e) => {
+          e.stopPropagation();
+          
+          // Если нажали на те же три точки - закрываем меню
+          if (currentMenuId === item.id) {
+            const oldMenu = document.querySelector('.global-folder-menu');
+            if (oldMenu) oldMenu.remove();
+            currentMenuId = null;
+            return;
+          }
+          
+          // Удаляем старое меню если есть
+          const oldMenu = document.querySelector('.global-folder-menu');
+          if (oldMenu) oldMenu.remove();
+          
+          // Создаем новое меню в body
+          const menu = document.createElement("div");
+          menu.className = "global-folder-menu";
+          menu.innerHTML = `
+            <div onclick="renameItem(${item.id}, '${item.type}')">Переименовать</div>
+            <div onclick="moveItem(${item.id}, '${item.type}')">Переместить</div>
+            <div onclick="copyPath(${item.id}, '${item.type}')">Скопировать путь</div>
+            <div onclick="deleteItem(${item.id}, '${item.type}')">Удалить</div>
+          `;
+          
+          // Позиционируем меню рядом с кнопкой
+          const rect = menuBtn.getBoundingClientRect();
+          menu.style.position = 'fixed';
+          menu.style.top = (rect.bottom + window.scrollY) + 'px';
+          menu.style.left = (rect.right - 160 + window.scrollX) + 'px';
+          
+          document.body.appendChild(menu);
+          currentMenuId = item.id; // Запоминаем какое меню открыто
+          
+          // Закрываем меню при клике вне его
+          setTimeout(() => {
+            const closeMenu = (e) => {
+              if (!e.target.closest('.global-folder-menu') && !e.target.closest('.folder-menu-btn')) {
+                menu.remove();
+                currentMenuId = null;
+                document.removeEventListener('click', closeMenu);
+              }
+            };
+            document.addEventListener('click', closeMenu);
+          }, 10);
+        };
+      }
+    }
+
+    // кликаем по карточке
+    div.onclick = (e) => {
+      if (!isGuest && e.target.closest(".folder-menu-btn")) return;
+
+      if (item.type === "folder") {
+        // Для папок передаем guest параметр
+        if (isGuest) {
+          window.location.href = `folder.html?folderId=${item.id}&guest=true`;
+        } else {
+          openFolder(item.id);
+        }
+      } else {
+        // Для уроков используем ID текущей папки и ID урока
+        if (isGuest) {
+          window.location.href = `lessons.html?folderId=${folderId}&lessonId=${item.id}&guest=true`;
+        } else {
+          window.location.href = `lessons.html?folderId=${folderId}&lessonId=${item.id}`;
+        }
+      }
+    };
+
+    container.appendChild(div);
+  });
+}
+
+// 🔹 Универсальные функции редактирования
+
+async function renameItem(id, type) {
+  const newName = prompt("Введите новое название");
+  if (!newName) return;
+
+  try {
+    // Правильно формируем тело запроса в зависимости от типа
+    let bodyData;
+    if (type === 'folder') {
+      bodyData = { name: newName };
+    } else if (type === 'lesson') {
+      bodyData = { title: newName };
+    }
+
+    console.log(`Переименование ${type} с ID ${id}:`, bodyData);
+
+    const res = await fetch(`${api}/${type}s/${id}`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${authToken}`
+      },
+      body: JSON.stringify(bodyData)
+    });
+
+    if (res.ok) {
+      fetchFolder();
+    } else {
+      const errorText = await res.text();
+      console.error('Ошибка переименования:', errorText);
+      alert(`Ошибка переименования: ${errorText || 'Неизвестная ошибка'}`);
+    }
+  } catch (error) {
+    console.error('Ошибка сети:', error);
+    alert('Ошибка переименования');
+  }
+}
+
+async function deleteItem(id, type) {
+  if (!confirm("Удалить?")) return;
+
+  const res = await fetch(`${api}/${type}s/${id}`, {
+    method: "DELETE",
+    headers: { "Authorization": `Bearer ${authToken}` }
+  });
+
+  if (res.ok) fetchFolder();
+  else alert("Ошибка удаления");
+}
+
+async function moveItem(id, type) {
+  const newParent = prompt("Введите ID новой родительской папки");
+  if (!newParent) return;
+
+  const res = await fetch(`${api}/${type}s/${id}/move`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${authToken}`
+    },
+    body: JSON.stringify({ parentId: Number(newParent) })
+  });
+
+  if (res.ok) fetchFolder();
+  else alert("Ошибка перемещения");
+}
+
+function copyPath(id, type) {
+  let path;
+  if (type === 'folder') {
+    // Для папок - создаем публичную ссылку
+    path = `${window.location.origin}/folder.html?folderId=${id}&guest=true`;
+  } else {
+    // Для уроков - используем ID текущей папки и ID урока
+    path = `${window.location.origin}/lessons.html?folderId=${folderId}&lessonId=${id}&guest=true`;
+  }
+  
+  navigator.clipboard.writeText(path);
+  alert("Ссылка скопирована: " + path);
+}
+
+// 🔹 Создание подпапок и уроков
+
+async function createSubfolder() {
+  // Скрываем меню
+  document.getElementById("addMenu").style.display = "none";
+  
+  // Проверяем авторизацию для не-гостей
+  if (isGuest) {
+    alert("Гостевой доступ запрещает создание папок");
+    return;
+  }
+
+  const name = prompt("Название папки");
+  if (!name) return;
+
+  const res = await fetch(api + "/folders", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${authToken}`
+    },
+    body: JSON.stringify({ name, parentId: folderId ? Number(folderId) : null })
+  });
+
+  if (res.ok) {
+    fetchFolder();
+  } else {
+    alert("Ошибка создания папки");
+  }
+}
+
+async function addLesson() {
+  // Скрываем меню
+  document.getElementById("addMenu").style.display = "none";
+  
+  // Проверяем авторизацию для не-гостей
+  if (isGuest) {
+    alert("Гостевой доступ запрещает создание уроков");
+    return;
+  }
+
+  const title = prompt("Название видео");
+  const videoUrl = prompt("Ссылка на видео");
+  if (!title || !videoUrl) return;
+
+  const res = await fetch(api + "/lessons", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${authToken}`
+    },
+    body: JSON.stringify({ 
+      parentId: folderId ? Number(folderId) : null, 
+      title, 
+      videoUrl 
+    })
+  });
+
+  if (res.ok) fetchFolder();
+  else alert("Ошибка создания видео");
+}
+
+function openFolder(id) {
+  window.location.href = `folder.html?folderId=${id}`;
+}
+
+fetchFolder();
+</script>
+</body>
+</html>

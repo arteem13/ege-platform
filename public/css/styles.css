@@ -1,0 +1,521 @@
+:root {
+  --primary: #007bff;
+  --primary-dark: #0056b3;
+  --bg: #f2f6fb;
+  --card-bg: #fff;
+  --text: #222;
+  --shadow: 0 4px 15px rgba(0,0,0,0.1);
+  --radius: 12px;
+}
+body {
+  font-family: 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  margin: 0;
+  padding: 40px;
+  color: var(--text);
+}
+
+  
+/* Общие элементы */
+button {
+  cursor: pointer;
+  border: none;
+  background: var(--primary);
+  color: white;
+  border-radius: var(--radius);
+  padding: 10px 18px;
+  font-size: 15px;
+  transition: background 0.3s, transform 0.1s;
+}
+button:hover {
+  background: var(--primary-dark);
+  transform: scale(1.03);
+}
+
+/* 🔹 Поля для добавления папки и таймкода */
+  #folderName, 
+  #timestamp,
+  .time-input, 
+  .name-input {
+    width: 260px;
+    height: 44px;
+    padding: 10px 14px;
+    font-size: 16px;
+    border: 2px solid #007BFF;
+    border-radius: 10px;
+    outline: none;
+    transition: all 0.2s ease;
+    box-sizing: border-box;
+    background-color: #f0f8ff;
+  }
+
+  #folderName:focus, 
+  #timestamp:focus,
+  .time-input:focus, 
+  .name-input:focus {
+    border-color: #0056b3;
+    box-shadow: 0 0 6px rgba(0, 123, 255, 0.5);
+    background-color: #ffffff;
+  }
+
+/* --- Вход --- */
+  #folderName, 
+  #timestamp {
+    width: 240px;
+    height: 42px;
+    padding: 8px 12px;
+    font-size: 16px;
+    border: 2px solid #007BFF;
+    border-radius: 8px;
+    outline: none;
+    transition: 0.2s;
+    box-sizing: border-box;
+  }
+
+  #folderName:focus, 
+  #timestamp:focus {
+    border-color: #0056b3;
+    box-shadow: 0 0 6px rgba(0, 123, 255, 0.4);
+  }
+#loginForm {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 40px;
+  background: #f9f9f9;
+  border-radius: 16px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  min-width: 300px;
+}
+
+#loginForm h2 { margin: 0 0 10px; }
+#loginForm input {
+  width: 250px;
+  padding: 12px;
+  font-size: 16px;
+  border-radius: var(--radius);
+  border: 1px solid #ccc;
+}
+
+#loginForm label {
+  font-size: 14px;
+  display: flex; align-items: center;
+  gap: 6px;
+}
+#loginForm input[type="checkbox"] {
+  width: 20px;               /* увеличиваем размер галочки */
+  height: 20px;
+  margin: 0;                 /* убираем внешние отступы */
+}
+#loginForm button {
+  width: 150px;
+  padding: 12px;
+  font-size: 16px;
+  border-radius: 8px;
+  border: none;
+  background-color: #007bff;
+  color: white;
+  cursor: pointer;
+}
+
+/* --- Основной контент --- */
+#mainContent {
+  display: none;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+#adminControls {
+  background: var(--card-bg);
+  padding: 20px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 20px;
+}
+h1 {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+/* --- Папки и уроки --- */
+#folders { display: flex; flex-direction: column; gap: 20px; }
+
+.folder {
+  background: var(--card-bg);
+  padding: 20px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.folder-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.folder-header h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.lesson-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 16px;
+  
+}
+.lesson-card {
+  width: 300px;
+  min-height: 140px;
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s;
+  display: flex; flex-direction: column;
+}
+.lesson-card:hover { transform: scale(1.02); }
+.lesson-card img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+}
+.lesson-card .lesson-title {
+  text-align: center;
+  font-weight: 600;
+  padding: 10px;
+}
+.lesson-card button {
+  margin: 8px;
+  align-self: center;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+/* --- Урок --- */
+#lessonContainer {
+  background: var(--card-bg);
+  padding: 20px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  max-width: 800px;
+  margin: 0 auto;
+}
+#lessonContainer video {
+  width: 100%;
+  border-radius: var(--radius);
+}
+#timecodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.timecode-btn {
+  background: #eaf2ff;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  border: 1px solid var(--primary);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.timecode-btn:hover { background: #d9e7ff; }
+.timecode-btn span {
+  margin-left: 6px;
+  color: #d00;
+  cursor: pointer;
+}
+/* Поля ввода для добавления таймкода */
+#time, #label {
+  width: 200px;          /* увеличить ширину */
+  padding: 12px 16px;    /* внутренние отступы */
+  font-size: 16px;       /* крупнее текст */
+  border-radius: 8px;    /* как у кнопок */
+  border: 1px solid #007bff; /* цвет рамки синий */
+  margin: 4px 0;         /* отступ сверху/снизу */
+}
+
+.folder-item {
+  margin-left: 20px;
+  border-left: 1px solid #ddd;
+  padding-left: 10px;
+}
+
+.folder-item > span {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.children {
+  margin-top: 5px;
+  display: none;
+}
+
+.folder-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+
+
+/* Карточка папки */
+.folder-card,
+.card  {
+  position: relative;
+  width: 220px;
+  min-height: 120px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s;
+  cursor: pointer;
+  z-index: 1;
+  transform: translateZ(0);
+}
+
+.folder-card:hover {
+  transform: scale(1.03);
+}
+
+/* Название и дата */
+.folder-name {
+  font-weight: bold;
+  font-size: 16px;
+  margin-bottom: 4px;
+  word-break: break-word;
+}
+.folder-date {
+  font-size: 12px;
+  color: #666;
+}
+
+/* Кнопка меню (три точки) */
+.folder-menu-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  font-size: 20px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  z-index: 100;
+  color: #000;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.folder-menu-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+/* Меню карточки - ИСПРАВЛЕННО */
+.folder-menu {
+  position: absolute;
+  top: 40px; /* Под кнопкой меню */
+  right: 8px; /* Выравнивание по правому краю */
+  background: var(--card-bg);
+  border: 1px solid #ccc;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  display: none;
+  min-width: 160px;
+  z-index: 10000; /* Очень высокий z-index */
+  padding: 4px 0;
+}
+
+.folder-menu div {
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s;
+  border: none;
+}
+
+.folder-menu div:hover {
+  background: #f0f4ff;
+}
+
+/* Убедитесь, что контейнеры не обрезают меню */
+#folderContainer,
+#folderTree {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 20px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Для index.html - убедитесь, что меню не обрезается */
+#mainContent {
+  position: relative;
+  z-index: 1;
+}
+
+/* Красный цвет для удаления */
+.folder-menu div:last-child {
+  color: #ff4444;
+  font-weight: 500;
+}
+
+.folder-menu div:last-child:hover {
+  background: #ffeaea;
+  color: #cc0000;
+}
+
+
+/* Вложенные папки */
+.folder-children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+/* Стили для кнопки "Добавить" */
+.add-controls {
+  position: relative;
+  display: inline-block;
+  margin-bottom: 20px;
+}
+
+.add-btn {
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: var(--radius);
+  padding: 12px 20px;
+  font-size: 16px;
+  cursor: pointer;
+  transition: 0.3s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-btn:hover {
+  background: var(--primary-dark);
+  transform: scale(1.05);
+}
+
+.add-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background: var(--card-bg);
+  border: 1px solid #ccc;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  display: none;
+  min-width: 180px;
+  z-index: 1000;
+  margin-top: 5px;
+}
+
+.add-menu div {
+  padding: 12px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-menu div:hover {
+  background: #f0f4ff;
+}
+
+.add-menu div:first-child {
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.add-menu div:last-child {
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* Глобальное меню (в body) */
+.global-folder-menu {
+  position: fixed;
+  background: var(--card-bg);
+  border: 1px solid #ccc;
+  border-radius: var(--radius);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+  min-width: 160px;
+  z-index: 100000; /* Очень высокий z-index */
+  padding: 4px 0;
+}
+
+.global-folder-menu div {
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s;
+  border: none;
+}
+
+.global-folder-menu div:hover {
+  background: #f0f4ff;
+}
+
+/* Красный цвет для удаления в глобальном меню */
+.global-folder-menu div:last-child {
+  color: #ff4444;
+  font-weight: 500;
+}
+
+.global-folder-menu div:last-child:hover {
+  background: #ffeaea;
+  color: #cc0000;
+}
+
+/* Хлебные крошки */
+#breadcrumbs {
+  margin-bottom: 20px;
+  font-size: 25px;
+  padding: 10px 0;
+}
+
+.breadcrumb {
+  cursor: pointer;
+  color: var(--primary);
+  transition: color 0.2s;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.breadcrumb:hover {
+  color: var(--primary-dark);
+  background: #f0f4ff;
+}
+
+.breadcrumb.current {
+  cursor: default;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.breadcrumb.current:hover {
+  background: none;
+  color: var(--text);
+}
+
+.breadcrumb-arrow {
+  margin: 0 8px;
+  color: #666;
+}

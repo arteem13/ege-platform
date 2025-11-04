@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>ИНФА СОТКА</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	
+<div id="loginForm">
+  <h2>Вход</h2>
+  <input id="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Пароль">
+  <label><input type="checkbox" id="rememberMe"> Запомнить вход</label>
+  <button id="loginBtn">Войти</button>
+</div>
+
+<div id="mainContent" style="display:none;">
+  <button onclick="logout()">Выйти</button>
+  <h1>Информатика ЕГЭ</h1>
+
+  <div id="folderControls">
+    <input id="folderName" placeholder="Название папки">
+    <button id="createFolderBtn">Создать папку</button>
+  </div>
+
+  <div id="folderTree"></div>
+</div>
+
+<script>
+const api = "/api";
+let isAdmin = false;
+let authToken = null;
+
+// --- Logout ---
+function logout() {
+  authToken = null;
+  isAdmin = false;
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("role");
+  sessionStorage.removeItem("authToken");
+  sessionStorage.removeItem("role");
+  location.reload();
+}
+
+// --- Авторизация при загрузке страницы ---
+window.addEventListener("DOMContentLoaded", () => {
+  const token = localStorage.getItem("authToken") || sessionStorage.getItem("authToken");
+  const role = localStorage.getItem("role") || sessionStorage.getItem("role"); 
+  if(token && role){
+    authToken = token;
+    isAdmin = role === "admin";
+    if(!isAdmin) alert("Вы вошли как обычный пользователь, удаление недоступно");
+
+    document.getElementById("loginForm").style.display = "none";
+    document.getElementById("mainContent").style.display = "block";
+
+    fetchFolders();
+  }
+});
+
+// --- Вход ---
+document.getElementById("loginBtn").onclick = async () => {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value.trim();
+  const rememberMe = document.getElementById("rememberMe").checked;
+
+  const res = await fetch(api + "/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+
+  if(res.ok){
+    const data = await res.json();
+    authToken = data.token;
+    isAdmin = data.role === "admin";
+    if(rememberMe){
+      localStorage.setItem("authToken", data.token);
+      localStorage.setItem("role", data.role);
+    } else {
+      sessionStorage.setItem("authToken", data.token);
+      sessionStorage.setItem("role", data.role);
+    }
+    document.getElementById("loginForm").style.display = "none";
+    document.getElementById("mainContent").style.display = "block";
+
+    fetchFolders();
+  } else {
+    alert("Неверный логин или пароль");
+  }
+};
+
+// --- Получение всех папок ---
+async function fetchFolders() {
+  const res = await fetch(api + "/folders", { 
+    headers: { 
+      "Authorization": `Bearer ${authToken}`
+    } 
+  });
+  if (!res.ok) {
+    console.error("Ошибка при загрузке папок:", res.status);
+    return;
+  }
+  const data = await res.json();
+  renderFolderTree(data.folders, document.getElementById("folderTree"));
+}
+
+// --- Рекурсивное отображение папок ---
+function renderFolderTree(folders, container) {
+  container.innerHTML = ""; // очищаем контейнер
+  folders.forEach(f => {
+    const div = document.createElement("div");
+    div.className = "folder-card";
+
+    const date = new Date(f.createdAt || Date.now()).toLocaleDateString();
+
+    div.innerHTML = `
+      <div class="folder-name">${f.name}</div>
+      <div class="folder-date">${date}</div>
+      <button class="folder-menu-btn">⋮</button>
+      <div class="folder-menu">
+        <div onclick="renameFolder(${f.id})">Переименовать</div>
+        <div onclick="moveFolder(${f.id})">Переместить</div>
+        <div onclick="copyPath(${f.id})">Скопировать путь</div>
+        <div onclick="deleteFolder(${f.id})">Удалить</div>
+      </div>
+    `;
+
+    container.appendChild(div);
+
+    // --- меню ---
+    const menuBtn = div.querySelector(".folder-menu-btn");
+    const menu = div.querySelector(".folder-menu");
+    menuBtn.onclick = e => {
+      e.stopPropagation();
+      menu.style.display = menu.style.display === "block" ? "none" : "block";
+    };
+    document.addEventListener("click", () => menu.style.display = "none");
+
+    // --- Клик по папке открывает страницу папки ---
+   // Клик по всей карточке открывает папку
+div.onclick = (e) => {
+  // Если клик был по кнопке меню или по самому меню — ничего не делаем
+  if (e.target.closest(".folder-menu") || e.target.closest(".folder-menu-btn")) return;
+
+  openFolder(f.id);
+};
+
+    // В index.html **не рендерим children**, они будут на folder.html
+  });
+}
+
+// --- переименование папки ---
+async function renameFolder(folderId) {
+  const newName = prompt("Новое название папки:");
+  if (!newName) return;
+  const res = await fetch(`${api}/folders/${folderId}`, {
+    method: "PATCH",
+    headers: { 
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${authToken}`
+    },
+    body: JSON.stringify({ name: newName })
+  });
+  if(res.ok) fetchFolders();
+}
+
+// --- удаление папки ---
+async function deleteFolder(folderId) {
+  if(!confirm("Удалить папку?")) return;
+  const res = await fetch(`${api}/folders/${folderId}`, {
+    method: "DELETE",
+    headers: { "Authorization": `Bearer ${authToken}` }
+  });
+  if(res.ok) fetchFolders();
+}
+
+// --- перемещение папки ---
+async function moveFolder(folderId) {
+  const newParentId = prompt("Введите ID родительской папки (оставьте пустым для корня):");
+  const res = await fetch(`${api}/folders/${folderId}/move`, {
+    method: "PATCH",
+    headers: { 
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${authToken}`
+    },
+    body: JSON.stringify({ parentId: newParentId ? Number(newParentId) : null })
+  });
+  if(res.ok) fetchFolders();
+}
+
+// --- копирование пути ---
+function copyPath(folderId) {
+  const path = prompt("Скопируйте путь папки:", `/folder/${folderId}`);
+  if (path) navigator.clipboard.writeText(path);
+}
+
+function openFolder(folderId) {
+  window.location.href = `folder.html?folderId=${folderId}`;
+}
+
+// --- Создание папки ---
+document.getElementById("createFolderBtn").onclick = async () => {
+  if(!isAdmin) return;
+  const name = document.getElementById("folderName").value.trim();
+  if(!name) return alert("Введите название папки");
+
+  const res = await fetch(api + "/folders", {
+    method: "POST",
+    headers: { 
+  "Content-Type": "application/json",
+  "Authorization": `Bearer ${authToken}`
+	},
+    body: JSON.stringify({ name })
+  });
+
+  if(res.ok){
+    document.getElementById("folderName").value = "";
+    fetchFolders();
+  } else {
+    const err = await res.json();
+    alert(err.error || "Ошибка создания папки");
+  }
+};
+
+// --- Создание под-папки ---
+function createSubfolder(parentId) {
+  const name = prompt("Название новой папки:");
+  if(!name) return;
+  createFolder(name, parentId);
+}
+
+async function createFolder(name, parentId = null) {
+  const bodyData = { name };
+  if (parentId != null) bodyData.parentId = Number(parentId);
+
+  const res = await fetch(api + "/folders", {
+    method: "POST",
+    headers: { 
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${authToken}`
+    },
+    body: JSON.stringify(bodyData)
+  });
+
+  if(res.ok) fetchFolders();
+  else alert("Ошибка создания папки");
+}
+
+// --- Уроки ---
+async function addLesson(folderId) {
+  if(!isAdmin) return;
+  const title = prompt("Введите название урока");
+  if(!title) return;
+  const videoUrl = prompt("Введите ссылку на видео (mp4)");
+  if(!videoUrl) return;
+
+  const res = await fetch(api + "/lessons", {
+    method: "POST",
+    headers: { 
+  "Content-Type": "application/json",
+  "Authorization": `Bearer ${authToken}`
+},
+    body: JSON.stringify({ parentId: folderId, title, videoUrl })
+  });
+
+  const result = await res.json();
+  if(result.success) fetchFolders();
+}
+
+// --- Загрузка/смена превью ---
+function uploadPreview(folderId, lessonId) {
+  if(!isAdmin) return;
+  const previewUrl = prompt("Введите ссылку на изображение превью");
+  if(!previewUrl) return;
+
+  fetch(`${api}/lessons/${lessonId}/preview`, {
+    method: "POST",
+    headers: { 
+  "Content-Type": "application/json",
+  "Authorization": `Bearer ${authToken}`
+},
+    body: JSON.stringify({ previewUrl })
+  }).then(res=>res.json()).then(res=>{
+    if(res.success) fetchFolders();
+  });
+}
+
+// --- Удаление папки ---
+async function deleteFolder(id) {
+  if(!isAdmin) return;
+  if(!confirm("Удалить папку?")) return;
+
+  const res = await fetch(`${api}/folders/${id}`, {
+    method: "DELETE",
+    headers: { 
+      "Authorization": `Bearer ${authToken}`
+    }
+  });
+
+  if(res.ok) fetchFolders();
+  else {
+    const err = await res.json();
+    alert(err.error || "Ошибка удаления папки");
+  }
+}
+
+// --- Удаление урока ---
+async function deleteLesson(folderId, lessonId) {
+  if(!isAdmin) return;
+  if(!confirm("Удалить урок?")) return;
+
+  const res = await fetch(`${api}/lessons/${lessonId}`, {
+    method: "DELETE",
+    headers: { 
+      "Authorization": `Bearer ${authToken}`
+    }
+  });
+
+  if(res.ok) fetchFolders();
+}
+
+// --- Раскрытие/сворачивание папки ---
+function toggleFolder(id) {
+  const block = document.getElementById(`children-${id}`);
+  if(!block) return;
+  block.style.display = block.style.display === "none" ? "block" : "none";
+}
+
+</script>
+</body>
+</html>
